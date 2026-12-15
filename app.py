@@ -59,9 +59,7 @@ def parse_price(val):
         return num if num > 0 else None
     except ValueError:
         return None
-
-
-    def fetch_tcmb_rates():
+def fetch_tcmb_rates():
     usd_rate, eur_rate = None, None
     headers = {"User-Agent": "Mozilla/5.0"}
     tcmb_xml = "https://www." + "tcmb.gov.tr" + "/kurlar/today.xml"
@@ -92,8 +90,6 @@ def parse_price(val):
         except Exception:
             pass
     return usd_rate, eur_rate
-
-
 
 def detect_group(text, raw_group=""):
     rg = norm_text(raw_group)
