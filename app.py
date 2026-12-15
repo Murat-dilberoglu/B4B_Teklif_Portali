@@ -61,41 +61,38 @@ def parse_price(val):
         return None
 
 
-def fetch_tcmb_rates():
+    def fetch_tcmb_rates():
     usd_rate, eur_rate = None, None
     headers = {"User-Agent": "Mozilla/5.0"}
-    urls = (
-        "https://tcmb.gov.tr",
-        "https://tcmb.gov.tr",
-    )
-    for url in urls:
+    tcmb_xml = "https://www." + "tcmb.gov.tr" + "/kurlar/today.xml"
+    yedek_api = "https://open." + "er-api.com" + "/v6/latest/TRY"
+    try:
+        req = urllib.request.Request(tcmb_xml, headers=headers)
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            root = ET.fromstring(resp.read())
+        for cur in root.findall("Currency"):
+            code = cur.attrib.get("Kod", "")
+            selling = cur.findtext("ForexSelling") or cur.findtext("BanknoteSelling")
+            if selling and code == "USD":
+                usd_rate = float(selling.replace(",", "."))
+            elif selling and code == "EUR":
+                eur_rate = float(selling.replace(",", "."))
+    except Exception:
+        pass
+
+    if usd_rate is None or eur_rate is None:
         try:
-            req = urllib.request.Request(url, headers=headers)
+            req = urllib.request.Request(yedek_api, headers=headers)
             with urllib.request.urlopen(req, timeout=8) as resp:
-                raw = resp.read()
-            if url.endswith(".xml"):
-                root = ET.fromstring(raw)
-                for cur in root.findall("Currency"):
-                    code = cur.attrib.get("Kod", "")
-                    selling = cur.findtext("ForexSelling") or cur.findtext("BanknoteSelling")
-                    if not selling:
-                        continue
-                    val = float(selling.replace(",", "."))
-                    if code == "USD" and usd_rate is None:
-                        usd_rate = val
-                    elif code == "EUR" and eur_rate is None:
-                        eur_rate = val
-            else:
-                html = raw.decode("utf-8", errors="ignore")
-                m_usd = re.search(r"USD/TRY[^0-9]{0,80}(\d{2}[.,]\d{2,4})", html, re.IGNORECASE | re.DOTALL)
-                m_eur = re.search(r"EUR/TRY[^0-9]{0,80}(\d{2}[.,]\d{2,4})", html, re.IGNORECASE | re.DOTALL)
-                if m_usd:
-                    usd_rate = float(m_usd.group(1).replace(",", "."))
-                if m_eur:
-                    eur_rate = float(m_eur.group(1).replace(",", "."))
+                rates = json.loads(resp.read().decode("utf-8")).get("rates", dict())
+            if usd_rate is None and rates.get("USD"):
+                usd_rate = round(1.0 / float(rates["USD"]), 4)
+            if eur_rate is None and rates.get("EUR"):
+                eur_rate = round(1.0 / float(rates["EUR"]), 4)
         except Exception:
             pass
     return usd_rate, eur_rate
+
 
 
 def detect_group(text, raw_group=""):
@@ -791,14 +788,17 @@ def build_pdf(df_all, seller_info, buyer_info, offer_no, validity_note, payment_
     doc = fitz.open()
     page = doc.new_page(width=595, height=842)
 
-    font_path = (
-        "C:/Windows/Fonts/arial.ttf"
-        if os.path.exists("C:/Windows/Fonts/arial.ttf")
-        else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    candidates = (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "C:/Windows/Fonts/arial.ttf",
+        "C:/Windows/Fonts/segoeui.ttf",
     )
-    font_name = "b4b_font" if os.path.exists(font_path) else "helv"
-    if os.path.exists(font_path):
+    font_path = next((p for p in candidates if os.path.exists(p)), "")
+    font_name = "b4b_font" if font_path else "helv"
+    if font_path:
         page.insert_font(fontname="b4b_font", fontfile=font_path)
+
 
     hx = accent_hex.lstrip("#")
     accent = (int(hx[0:2], 16) / 255.0, int(hx[2:4], 16) / 255.0, int(hx[4:6], 16) / 255.0)
@@ -1013,6 +1013,14 @@ with hdr_r:
             '<div class="b4b-card" style="text-align:center;"><b>LOGO</b><br><span style="font-size:11px;color:#64748B;">Sol menüden yükleyin</span></div>',
             unsafe_allow_html=True,
         )
+
+if not st.session_state.get("rates_booted"):
+    u_auto, e_auto = fetch_tcmb_rates()
+    if u_auto:
+        st.session_state["usd_try"] = u_auto
+    if e_auto:
+        st.session_state["eur_try"] = e_auto
+    st.session_state["rates_booted"] = True
 
 rate_c1, rate_c2, rate_c3, rate_c4 = st.columns((1.1, 1.2, 1.2, 1.1))
 with rate_c1:
