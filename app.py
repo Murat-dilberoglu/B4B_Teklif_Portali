@@ -1298,7 +1298,7 @@ if user_msg:
                 client = genai.Client(api_key=gemini_key.strip())
                 ozet_katalog = "\n".join(f"{c['kod']} | {c['ad']} | {c['fiyat']} {c['para_birimi']}" for c in catalog[:120])
                 ans = client.models.generate_content(
-                    model="gemini-2.5-flash",
+                    model="gemini-3.5-flash-lite",
                     contents=f"Sen B4B elektrik malzemesi teklif asistanısın. Kısa ve net Türkçe yanıt ver. Eksik teknik bilgi (kutup, bobin voltajı, kA, mA, tip) varsa kullanıcıya sor.\nKatalog örneği:\n{ozet_katalog}\nKullanıcı: {user_msg}",
                 )
                 st.write(ans.text)
